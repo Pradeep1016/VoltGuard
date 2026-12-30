@@ -37,12 +37,14 @@ Open VoltGuard, click **Exit & Restore** in Settings (this restores your origina
 
 | Mode | What it does |
 | :--- | :--- |
-| **Normal** | Restores your original Windows power, display, and transparency settings. |
-| **Balanced Eco** | Turns off CPU boost spikes on battery, caps CPU at 78%, drops high-refresh displays to 60 Hz, and shifts idle background apps to efficiency cores. |
-| **Deep Saver** | Caps CPU at 58%, lowers screen brightness, turns off Windows transparency, and uses stricter idle dimming. |
-| **Ultra Emergency** | Caps CPU at 40% with minimal brightness to stretch the last bit of battery. |
+| **Normal** | Restores your original Windows power, display, animation, and transparency settings. |
+| **Balanced Eco** | Turns off CPU boost spikes on battery, caps CPU at 78%, enables Windows Best Power Efficiency, drops high-refresh displays to 60 Hz, sets NVMe/Wi-Fi/PCIe power saving, and shifts idle background apps to EcoQoS + ignores high-frequency background timer ticks. |
+| **Deep Saver** | Adds Windows Energy Saver, 55% CPU cap, auto-scaled MHz ceiling (~74% of base clock), 75% core parking, deeper C-state thresholds, rocket frequency drop, shorter disk idle, lower brightness, transparency & animations off, and `BelowNormal` priority for idle background apps. |
+| **Ultra Saver** | Maximum battery survival: 35% CPU cap, floor MHz ceiling (~55% of base clock), 50% core parking, 20s disk idle, minimal brightness, strict EcoQoS + `Idle` background priority. |
 
-All changes apply **only while on battery**. Plugged-in (AC) power settings are never modified.
+All changes apply **only while on battery** and are universal across Intel, AMD, and ARM Windows 10/11 laptops (no vendor-specific drivers required). Plugged-in (AC) power settings are never modified.
+
+Check the **Health** tab after using each mode briefly to see the real measured average wattage per mode on your laptop.
 
 ---
 
