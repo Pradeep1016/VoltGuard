@@ -94,6 +94,7 @@ namespace VoltGuard
         public const int ProcessPowerThrottling = 4;
         public const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
         public const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
+        public const uint PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION = 0x4;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct PROCESS_POWER_THROTTLING_STATE
@@ -124,16 +125,31 @@ namespace VoltGuard
                 hProc = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
                 if (hProc == IntPtr.Zero) return false;
 
+                // Combine EcoQoS (E-cores/low clocks) + IGNORE_TIMER_RESOLUTION (stops 1ms wake-ups in background!)
+                uint flags = PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
                 PROCESS_POWER_THROTTLING_STATE state = new PROCESS_POWER_THROTTLING_STATE();
                 state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
-                state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
-                state.StateMask = enable ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0u;
+                state.ControlMask = flags;
+                state.StateMask = enable ? flags : 0u;
 
-                return SetProcessInformation(
+                bool ok = SetProcessInformation(
                     hProc,
                     ProcessPowerThrottling,
                     ref state,
                     Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE)));
+
+                // Fallback for older Windows 10 builds that reject IGNORE_TIMER_RESOLUTION flag
+                if (!ok)
+                {
+                    state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+                    state.StateMask = enable ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0u;
+                    ok = SetProcessInformation(
+                        hProc,
+                        ProcessPowerThrottling,
+                        ref state,
+                        Marshal.SizeOf(typeof(PROCESS_POWER_THROTTLING_STATE)));
+                }
+                return ok;
             }
             catch
             {

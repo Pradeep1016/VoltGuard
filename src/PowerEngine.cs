@@ -34,6 +34,11 @@ namespace VoltGuard
         private const string SETTING_PROCFREQMAX = "75b0ae3f-bce0-45a7-8c89-c9611c25e100"; // MHz (0 = uncapped)
         private const string SETTING_CPMINCORES = "0cc5b647-c1df-4637-891a-dec35c318583";  // % min unparked cores
         private const string SETTING_CPMAXCORES = "ea062031-0e34-4ff1-9b6d-eb1059334028";  // % max unparked cores
+        private const string SETTING_IDLE_DEMOTE = "4b92d758-5a24-4851-a470-815d78aee119"; // % C-state demote
+        private const string SETTING_IDLE_PROMOTE = "7b224883-b3cc-4d79-819f-8374152cbe7c";// % C-state promote
+        private const string SETTING_DEC_POL = "40fbefc7-2e9d-4d25-a185-0cfd8574bac6";     // 1 = Rocket drop
+        private const string SETTING_TIME_CHECK = "4d2b0152-7d5c-498b-88e2-34345392a2c5";  // ms interval
+        private const string SETTING_ALLOW_THROT = "3b04d4fd-1cc7-4f23-ab1c-d1337819c4bb"; // 1 = Allow throttle states
 
         private const string SUB_DISK = "0012ee47-9041-4b5d-9b77-535fba8b1442";
         private const string SETTING_NVME_LPM = "0b2d69d7-a2a1-449c-9680-f91c70521c60";    // 2 = HIPM+DIPM
@@ -91,6 +96,11 @@ namespace VoltGuard
             s.OrigNvmeLpmDc = QueryPowerSettingDc(SUB_DISK, SETTING_NVME_LPM);
             s.OrigVideoQualDc = QueryPowerSettingDc(SUB_MULTIMEDIA, SETTING_VIDEO_QUAL);
             s.OrigDiskIdleDc = QueryPowerSettingDc(SUB_DISK, SETTING_DISK_IDLE);
+            s.OrigIdleDemoteDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_DEMOTE);
+            s.OrigIdlePromoteDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_PROMOTE);
+            s.OrigDecPolDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_DEC_POL);
+            s.OrigTimeCheckDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_TIME_CHECK);
+            s.OrigAllowThrotDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_ALLOW_THROT);
             s.OrigAnimations = NativeMethods.GetClientAreaAnimations();
 
             int w, h, hz;
@@ -196,6 +206,32 @@ namespace VoltGuard
             SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCFREQMAX, freqMaxMhz);
             SetPowerSettingDc(SUB_PROCESSOR, SETTING_CPMINCORES, cpMinCores);
             SetPowerSettingDc(SUB_PROCESSOR, SETTING_CPMAXCORES, cpMaxCores);
+
+            // C-state residency, rocket frequency drop, and timer-check tuning (research-backed)
+            if (profile == PowerProfile.Ultra)
+            {
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_DEMOTE, 5);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_PROMOTE, 90);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_DEC_POL, 1);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_TIME_CHECK, 100);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_ALLOW_THROT, 1);
+            }
+            else if (profile == PowerProfile.Deep)
+            {
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_DEMOTE, 10);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_PROMOTE, 75);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_DEC_POL, 1);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_TIME_CHECK, 60);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_ALLOW_THROT, 1);
+            }
+            else
+            {
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_DEMOTE, 15);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_PROMOTE, 60);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_DEC_POL, 1);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_TIME_CHECK, 45);
+                SetPowerSettingDc(SUB_PROCESSOR, SETTING_ALLOW_THROT, 2);
+            }
 
             // Peripheral, NVMe & media power savings on battery
             SetPowerSettingDc(SUB_PCIEXPRESS, SETTING_PCIE_ASPM, 2);
@@ -410,6 +446,11 @@ namespace VoltGuard
             if (_snapshot.OrigNvmeLpmDc >= 0) SetPowerSettingDc(SUB_DISK, SETTING_NVME_LPM, _snapshot.OrigNvmeLpmDc);
             if (_snapshot.OrigVideoQualDc >= 0) SetPowerSettingDc(SUB_MULTIMEDIA, SETTING_VIDEO_QUAL, _snapshot.OrigVideoQualDc);
             if (_snapshot.OrigDiskIdleDc >= 0) SetPowerSettingDc(SUB_DISK, SETTING_DISK_IDLE, _snapshot.OrigDiskIdleDc);
+            if (_snapshot.OrigIdleDemoteDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_DEMOTE, _snapshot.OrigIdleDemoteDc);
+            if (_snapshot.OrigIdlePromoteDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_IDLE_PROMOTE, _snapshot.OrigIdlePromoteDc);
+            if (_snapshot.OrigDecPolDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_DEC_POL, _snapshot.OrigDecPolDc);
+            if (_snapshot.OrigTimeCheckDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_TIME_CHECK, _snapshot.OrigTimeCheckDc);
+            if (_snapshot.OrigAllowThrotDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_ALLOW_THROT, _snapshot.OrigAllowThrotDc);
 
             RunPowerCfg("/setactive SCHEME_CURRENT");
 

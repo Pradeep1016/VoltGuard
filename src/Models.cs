@@ -136,6 +136,11 @@ namespace VoltGuard
         [DataMember] public int OrigVideoQualDc;
         [DataMember] public int OrigDiskIdleDc;
         [DataMember] public int OrigAnimations;
+        [DataMember] public int OrigIdleDemoteDc;
+        [DataMember] public int OrigIdlePromoteDc;
+        [DataMember] public int OrigDecPolDc;
+        [DataMember] public int OrigTimeCheckDc;
+        [DataMember] public int OrigAllowThrotDc;
 
         public OriginalState()
         {
@@ -163,6 +168,11 @@ namespace VoltGuard
             OrigVideoQualDc = -1;
             OrigDiskIdleDc = -1;
             OrigAnimations = -1;
+            OrigIdleDemoteDc = -1;
+            OrigIdlePromoteDc = -1;
+            OrigDecPolDc = -1;
+            OrigTimeCheckDc = -1;
+            OrigAllowThrotDc = -1;
         }
     }
 
