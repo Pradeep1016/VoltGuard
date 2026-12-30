@@ -1,0 +1,23 @@
+name: Build VoltGuard
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile VoltGuard.exe
+        shell: cmd
+        run: call build.bat
+
+      - name: Upload VoltGuard.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoltGuard-Windows
+          path: VoltGuard.exe
