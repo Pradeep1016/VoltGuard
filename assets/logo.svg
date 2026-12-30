@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="VoltGuard logo">
+  <defs>
+    <!-- Obsidian tile background -->
+    <linearGradient id="tileBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#121A23"/>
+      <stop offset="55%" stop-color="#0B1016"/>
+      <stop offset="100%" stop-color="#070A0F"/>
+    </linearGradient>
+    <radialGradient id="ambientGlow" cx="50%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.24"/>
+      <stop offset="60%" stop-color="#059669" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#059669" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tileRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.38"/>
+      <stop offset="35%" stop-color="#334155" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.8"/>
+    </linearGradient>
+
+    <!-- Brushed emerald metallic shield frame -->
+    <linearGradient id="shieldRimLeft" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="22%" stop-color="#34D399"/>
+      <stop offset="62%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="shieldRimRight" x1="0.85" y1="0" x2="0.15" y2="1">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="28%" stop-color="#059669"/>
+      <stop offset="72%" stop-color="#065F46"/>
+      <stop offset="100%" stop-color="#064E3B"/>
+    </linearGradient>
+    <linearGradient id="bevelTop" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="50%" stop-color="#D1FAE5"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+
+    <!-- Smoked glass inner shield -->
+    <linearGradient id="glassCore" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2430"/>
+      <stop offset="45%" stop-color="#10161E"/>
+      <stop offset="100%" stop-color="#090D12"/>
+    </linearGradient>
+    <linearGradient id="glassSheen" x1="0" y1="0" x2="1" y2="0.8">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Top battery bar glow -->
+    <linearGradient id="barFill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+
+    <!-- 3D faceted silver-mint lightning bolt -->
+    <linearGradient id="boltLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+    <linearGradient id="boltMid" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="boltShade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+    <linearGradient id="boltDeep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+
+    <filter id="boltGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#10B981" flood-opacity="0.45"/>
+    </filter>
+    <filter id="barGlow" x="-40%" y="-80%" width="180%" height="260%">
+      <feGaussianBlur stdDeviation="3.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="shieldShadow" x="-15%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+    <clipPath id="innerShieldClip">
+      <path d="M196 122 L316 122 C332 142 352 156 378 164 C378 266 340 344 256 398 C172 344 134 266 134 164 C160 156 180 142 196 122 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Rounded icon tile -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#tileBg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#ambientGlow)"/>
+  <rect x="17" y="17" width="478" height="478" rx="107" fill="none" stroke="url(#tileRim)" stroke-width="2"/>
+
+  <!-- Shield assembly -->
+  <g filter="url(#shieldShadow)">
+    <!-- Outer shield left bevel -->
+    <path d="M256 80 L176 80 C158 108 134 126 102 136 C102 268 148 366 256 436 L256 80 Z"
+          fill="url(#shieldRimLeft)"/>
+    <!-- Outer shield right bevel -->
+    <path d="M256 80 L336 80 C354 108 378 126 410 136 C410 268 364 366 256 436 L256 80 Z"
+          fill="url(#shieldRimRight)"/>
+
+    <!-- Crisp top metallic edge highlight -->
+    <path d="M178 82 L334 82" stroke="url(#bevelTop)" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Dark recessed channel between outer rim and inner glass -->
+    <path d="M188 106 L324 106 C340 128 362 144 390 152 C390 266 348 352 256 412 C164 352 122 266 122 152 C150 144 172 128 188 106 Z"
+          fill="#07130F"/>
+
+    <!-- Inner smoked-glass shield -->
+    <path d="M196 122 L316 122 C332 142 352 156 378 164 C378 266 340 344 256 398 C172 344 134 266 134 164 C160 156 180 142 196 122 Z"
+          fill="url(#glassCore)"/>
+
+    <!-- Subtle half-split facet & glass reflection -->
+    <g clip-path="url(#innerShieldClip)">
+      <polygon points="130,118 256,118 256,404 130,404" fill="url(#glassSheen)"/>
+      <line x1="256" y1="118" x2="256" y2="404" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1.5"/>
+    </g>
+
+    <!-- Crisp inner hairline rim -->
+    <path d="M196 122 L316 122 C332 142 352 156 378 164 C378 266 340 344 256 398 C172 344 134 266 134 164 C160 156 180 142 196 122 Z"
+          fill="none" stroke="#34D399" stroke-opacity="0.32" stroke-width="1.6"/>
+  </g>
+
+  <!-- Minimal top-edge integrated battery charge indicator -->
+  <rect x="206" y="92" width="100" height="12" rx="6" fill="#050A0E" stroke="#34D399" stroke-opacity="0.38" stroke-width="1"/>
+  <g filter="url(#barGlow)">
+    <rect x="210" y="95" width="21" height="6" rx="3" fill="url(#barFill)"/>
+    <rect x="234" y="95" width="21" height="6" rx="3" fill="url(#barFill)"/>
+    <rect x="258" y="95" width="21" height="6" rx="3" fill="url(#barFill)"/>
+  </g>
+  <rect x="282" y="95" width="20" height="6" rx="3" fill="#1E293B"/>
+
+  <!-- 3D faceted luminous lightning bolt (watertight 6-triangle fan around C=256,258) -->
+  <g filter="url(#boltGlow)">
+    <!-- Outer crisp silhouette backdrop to prevent any anti-aliasing seam -->
+    <polygon points="284,148 266,244 326,244 228,368 246,266 186,266" fill="#E2E8F0"/>
+    <!-- 1. Top-left sunlit face -->
+    <polygon points="284,148 256,258 186,266" fill="url(#boltLight)"/>
+    <!-- 2. Upper-right bevel -->
+    <polygon points="284,148 266,244 256,258" fill="#CBD5E1"/>
+    <!-- 3. Right wing top bevel -->
+    <polygon points="266,244 326,244 256,258" fill="#F0FDF4"/>
+    <!-- 4. Lower-right deep metallic shadow -->
+    <polygon points="326,244 228,368 256,258" fill="url(#boltShade)"/>
+    <!-- 5. Lower-left emerald-silver edge -->
+    <polygon points="228,368 246,266 256,258" fill="url(#boltDeep)"/>
+    <!-- 6. Left wing underside bevel -->
+    <polygon points="246,266 186,266 256,258" fill="url(#boltMid)"/>
+    <!-- Crisp highlight ridges -->
+    <polyline points="284,148 256,258 326,244" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="1.2" stroke-linejoin="round"/>
+    <polyline points="186,266 256,258 228,368" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1" stroke-linejoin="round"/>
+    <polygon points="284,148 266,244 326,244 228,368 246,266 186,266" fill="none" stroke="#ECFDF5" stroke-opacity="0.45" stroke-width="0.9" stroke-linejoin="round"/>
+  </g>
+</svg>
