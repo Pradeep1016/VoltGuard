@@ -1,0 +1,16 @@
+# Build artifacts / temp
+bin/
+obj/
+*.pdb
+*.user
+*.suo
+*.log
+
+# User-specific data
+settings.json
+original_state.json
+battery-report*.html
+
+# OS files
+Thumbs.db
+.DS_Store
