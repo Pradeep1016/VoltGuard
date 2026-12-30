@@ -1,0 +1,691 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Management;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace VoltGuard
+{
+    public class PowerEngine
+    {
+        // Standard Windows Power Plan GUIDs (DC = battery only, never alters AC plugged-in!)
+        private const string SUB_PROCESSOR = "54533251-82be-4824-96c1-47b60b740d00";
+        private const string SETTING_PERFBOOSTMODE = "be337238-0d82-4146-a960-4f3749d470c7"; // 0=Disabled, 1=Enabled, 2=Aggressive, 3=Efficient
+        private const string SETTING_PROCTHROTTLEMAX = "bc5038f7-23e0-4960-96da-33abaf5935ec"; // 0..100 %
+        private const string SETTING_PROCTHROTTLEMIN = "893dee8e-2bef-41e0-89c6-b55d0929964c"; // 0..100 %
+        private const string SETTING_PERFEPP = "36687f9e-e3a5-4dbf-b1dc-15eb381c6863"; // 0=Perf, 100=Max Energy Saving
+
+        private const string SUB_PCIEXPRESS = "501a4d13-42af-4429-9fd1-a8218c268e20";
+        private const string SETTING_PCIE_ASPM = "ee12f906-d277-404b-b6da-e5fa1a576df5"; // 2=Maximum Power Savings
+
+        private const string SUB_WIRELESS = "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1";
+        private const string SETTING_WIFI_PWR = "12bbebe6-58d6-4636-95bb-3217ef867c1a"; // 3=Maximum Power Saving
+
+        private const string SUB_USB = "2a737441-1930-4402-8d77-b2bebba308a3";
+        private const string SETTING_USB_SUSPEND = "48e6b7a6-50f5-4782-a5d4-53bb8f07e226"; // 1=Enabled
+
+        private const string SUB_VIDEO = "7516b95f-f776-4464-8c53-06167f40cc99";
+        private const string SETTING_VIDEO_IDLE = "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"; // seconds
+
+        private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+        private OriginalState _snapshot;
+        private bool _isDimmed = false;
+        private int _preDimBrightness = -1;
+        private int _lastAppliedRefresh = -1;
+        private bool _focusPaused = false;
+        private string _focusReason = "";
+        private PowerProfile _currentProfile = PowerProfile.Normal;
+
+        public OriginalState Snapshot { get { return _snapshot; } }
+        public bool IsDimmed { get { return _isDimmed; } }
+        public bool IsFocusPaused { get { return _focusPaused; } }
+        public string FocusReason { get { return _focusReason; } }
+        public PowerProfile CurrentProfile { get { return _currentProfile; } }
+
+        public PowerEngine()
+        {
+            _snapshot = SettingsStore.LoadSnapshot();
+        }
+
+        public bool HasPendingRestore()
+        {
+            return _snapshot != null && _snapshot.HasSnapshot;
+        }
+
+        public void EnsureSnapshot()
+        {
+            if (_snapshot != null && _snapshot.HasSnapshot) return;
+
+            OriginalState s = new OriginalState();
+            s.ActiveSchemeGuid = GetActiveSchemeGuid();
+            s.OrigBoostModeDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_PERFBOOSTMODE);
+            s.OrigMaxCpuDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_PROCTHROTTLEMAX);
+            s.OrigMinCpuDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_PROCTHROTTLEMIN);
+            s.OrigEppDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_PERFEPP);
+            s.OrigPcieAspmDc = QueryPowerSettingDc(SUB_PCIEXPRESS, SETTING_PCIE_ASPM);
+            s.OrigWifiPowerDc = QueryPowerSettingDc(SUB_WIRELESS, SETTING_WIFI_PWR);
+            s.OrigUsbSuspendDc = QueryPowerSettingDc(SUB_USB, SETTING_USB_SUSPEND);
+            s.OrigScreenOffTimeoutDc = QueryPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE);
+
+            int w, h, hz;
+            if (GetCurrentDisplayMode(out w, out h, out hz))
+            {
+                s.OrigDisplayWidth = w;
+                s.OrigDisplayHeight = h;
+                s.OrigRefreshRate = hz;
+            }
+
+            s.OrigBrightness = GetBrightness();
+            s.OrigTransparency = GetTransparency();
+            s.HasSnapshot = true;
+
+            _snapshot = s;
+            SettingsStore.SaveSnapshot(_snapshot);
+            SettingsStore.Log(string.Format("Snapshot saved: boost={0}, maxCpu={1}, epp={2}, hz={3}, bright={4}, trans={5}",
+                s.OrigBoostModeDc, s.OrigMaxCpuDc, s.OrigEppDc, s.OrigRefreshRate, s.OrigBrightness, s.OrigTransparency));
+        }
+
+        public PowerActionResult ApplyProfile(PowerProfile profile, AppSettings settings, bool onAcPower)
+        {
+            PowerActionResult res = new PowerActionResult();
+            _currentProfile = profile;
+
+            if (profile == PowerProfile.Normal)
+            {
+                RestoreOriginalSettings();
+                res.ActiveRefreshRate = GetCurrentRefreshRate();
+                res.Summary = "Original Windows settings restored";
+                return res;
+            }
+
+            EnsureSnapshot();
+            RestoreDimIfNeeded();
+
+            int boostMode = 0;       // 0=Disabled (stops voltage spikes)
+            int maxCpu = 75;
+            int minCpu = 5;
+            int epp = 80;
+            int targetBright = settings.BrightnessEco;
+            int screenTimeoutSec = 180;
+            bool dropRefresh = settings.EnableRefreshRateSwitch;
+            bool cutVisuals = false;
+
+            if (profile == PowerProfile.Eco)
+            {
+                boostMode = 0;       // Disabled for light efficiency (saves huge spikes!)
+                maxCpu = 78;
+                minCpu = 5;
+                epp = 75;
+                targetBright = settings.BrightnessEco;
+                screenTimeoutSec = 180;
+                cutVisuals = false;
+            }
+            else if (profile == PowerProfile.Deep)
+            {
+                boostMode = 0;
+                maxCpu = 58;
+                minCpu = 5;
+                epp = 95;
+                targetBright = settings.BrightnessDeep;
+                screenTimeoutSec = 120;
+                cutVisuals = settings.EnableVisualEffectsCut;
+            }
+            else if (profile == PowerProfile.Ultra)
+            {
+                boostMode = 0;
+                maxCpu = 40;
+                minCpu = 5;
+                epp = 100;
+                targetBright = settings.BrightnessUltra;
+                screenTimeoutSec = 60;
+                cutVisuals = settings.EnableVisualEffectsCut;
+            }
+
+            // Apply DC power settings (battery only - leaves AC untouched!)
+            res.BoostControlled = SetPowerSettingDc(SUB_PROCESSOR, SETTING_PERFBOOSTMODE, boostMode);
+            res.MaxCpuControlled = SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCTHROTTLEMAX, maxCpu);
+            SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCTHROTTLEMIN, minCpu);
+            res.EppControlled = SetPowerSettingDc(SUB_PROCESSOR, SETTING_PERFEPP, epp);
+
+            // Peripheral power savings on battery
+            SetPowerSettingDc(SUB_PCIEXPRESS, SETTING_PCIE_ASPM, 2);
+            SetPowerSettingDc(SUB_WIRELESS, SETTING_WIFI_PWR, 3);
+            SetPowerSettingDc(SUB_USB, SETTING_USB_SUSPEND, 1);
+            SetPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE, screenTimeoutSec);
+            RunPowerCfg("/setactive SCHEME_CURRENT");
+
+            // Check fullscreen / presentation / active media before altering display or visuals
+            string focusReasonCode = "";
+            bool pauseVisual = settings.PauseOnFullscreenOrMedia && IsUserInFocusActivity(out focusReasonCode, out _focusReason);
+            bool pauseRefresh = pauseVisual && focusReasonCode != "audio";
+            _focusPaused = pauseVisual;
+
+            if (!pauseRefresh)
+            {
+                // Refresh rate drop (only if > 60Hz and 60Hz is actually supported)
+                if (dropRefresh && !onAcPower)
+                {
+                    int curHz = GetCurrentRefreshRate();
+                    if (curHz > 60)
+                    {
+                        if (TrySetRefreshRate(60))
+                        {
+                            res.RefreshRateChanged = true;
+                            _lastAppliedRefresh = 60;
+                        }
+                    }
+                }
+                else if (_lastAppliedRefresh > 0 && _snapshot.OrigRefreshRate > 60)
+                {
+                    TrySetRefreshRate(_snapshot.OrigRefreshRate);
+                    _lastAppliedRefresh = -1;
+                }
+            }
+
+            if (!pauseVisual && !onAcPower)
+            {
+                // Brightness cap (only lower, never blind or raise a dimmer user screen!)
+                int curBright = GetBrightness();
+                if (curBright > targetBright && curBright >= 0)
+                {
+                    res.BrightnessChanged = SetBrightness(targetBright);
+                }
+
+                // Transparency toggle (avoid redundant WM_SETTINGCHANGE broadcasts)
+                if (cutVisuals)
+                {
+                    if (GetTransparency() != 0)
+                    {
+                        res.VisualEffectsChanged = SetTransparency(0);
+                    }
+                }
+                else if (_snapshot.OrigTransparency >= 0 && GetTransparency() != _snapshot.OrigTransparency)
+                {
+                    SetTransparency(_snapshot.OrigTransparency);
+                }
+            }
+            else if (pauseVisual)
+            {
+                res.IsPausedForFocus = true;
+                res.FocusReason = _focusReason;
+            }
+
+            res.ActiveRefreshRate = GetCurrentRefreshRate();
+            res.Summary = string.Format("{0} active (Max CPU {1}%, Boost Off)",
+                ProfileHelper.ToDisplayName(profile), maxCpu);
+            return res;
+        }
+
+        public void UpdateSmartIdleAndFocus(PowerProfile profile, AppSettings settings, bool onAcPower)
+        {
+            if (profile == PowerProfile.Normal || onAcPower)
+            {
+                RestoreDimIfNeeded();
+                _focusPaused = false;
+                _focusReason = "";
+                return;
+            }
+
+            string reason = "";
+            bool inFocus = settings.PauseOnFullscreenOrMedia && IsUserInFocusActivity(out reason, out _focusReason);
+            bool inFullscreenOrPres = inFocus && reason != "audio";
+            _focusPaused = inFocus;
+
+            // If user entered fullscreen movie/presentation/game, restore refresh rate if we dropped it
+            if (inFullscreenOrPres)
+            {
+                RestoreDimIfNeeded();
+                if (_lastAppliedRefresh > 0 && _snapshot != null && _snapshot.OrigRefreshRate > 60)
+                {
+                    TrySetRefreshRate(_snapshot.OrigRefreshRate);
+                    _lastAppliedRefresh = -1;
+                }
+                return;
+            }
+
+            if (inFocus)
+            {
+                // Active audio/video playback: keep screen awake without flickering refresh rate
+                RestoreDimIfNeeded();
+                return;
+            }
+
+            // Re-apply 60Hz if user left fullscreen and option is on
+            if (settings.EnableRefreshRateSwitch && _lastAppliedRefresh < 0)
+            {
+                int curHz = GetCurrentRefreshRate();
+                if (curHz > 60 && TrySetRefreshRate(60))
+                {
+                    _lastAppliedRefresh = 60;
+                }
+            }
+
+            // Smart idle dimming (never interrupts active typing/mouse/video/presentation!)
+            if (settings.EnableIdleDim)
+            {
+                int idleSec = NativeMethods.GetIdleSeconds();
+                int threshold = profile == PowerProfile.Ultra
+                    ? Math.Min(settings.IdleDimSeconds, 30)
+                    : settings.IdleDimSeconds;
+
+                if (idleSec >= threshold && !_isDimmed)
+                {
+                    int cur = GetBrightness();
+                    if (cur > 15)
+                    {
+                        _preDimBrightness = cur;
+                        int dimTarget = profile == PowerProfile.Ultra ? 8 : 12;
+                        if (SetBrightness(dimTarget))
+                        {
+                            _isDimmed = true;
+                        }
+                    }
+                }
+                else if (idleSec < 5 && _isDimmed)
+                {
+                    RestoreDimIfNeeded();
+                }
+            }
+            else
+            {
+                RestoreDimIfNeeded();
+            }
+        }
+
+        private void RestoreDimIfNeeded()
+        {
+            if (_isDimmed)
+            {
+                if (_preDimBrightness >= 0)
+                {
+                    SetBrightness(_preDimBrightness);
+                }
+                _isDimmed = false;
+                _preDimBrightness = -1;
+            }
+        }
+
+        public void RestoreOriginalSettings()
+        {
+            RestoreDimIfNeeded();
+            if (_snapshot == null || !_snapshot.HasSnapshot)
+            {
+                return;
+            }
+
+            if (_snapshot.OrigBoostModeDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_PERFBOOSTMODE, _snapshot.OrigBoostModeDc);
+            if (_snapshot.OrigMaxCpuDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCTHROTTLEMAX, _snapshot.OrigMaxCpuDc);
+            if (_snapshot.OrigMinCpuDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCTHROTTLEMIN, _snapshot.OrigMinCpuDc);
+            if (_snapshot.OrigEppDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_PERFEPP, _snapshot.OrigEppDc);
+            if (_snapshot.OrigPcieAspmDc >= 0) SetPowerSettingDc(SUB_PCIEXPRESS, SETTING_PCIE_ASPM, _snapshot.OrigPcieAspmDc);
+            if (_snapshot.OrigWifiPowerDc >= 0) SetPowerSettingDc(SUB_WIRELESS, SETTING_WIFI_PWR, _snapshot.OrigWifiPowerDc);
+            if (_snapshot.OrigUsbSuspendDc >= 0) SetPowerSettingDc(SUB_USB, SETTING_USB_SUSPEND, _snapshot.OrigUsbSuspendDc);
+            if (_snapshot.OrigScreenOffTimeoutDc >= 0) SetPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE, _snapshot.OrigScreenOffTimeoutDc);
+
+            RunPowerCfg("/setactive SCHEME_CURRENT");
+
+            if (_snapshot.OrigRefreshRate > 0)
+            {
+                int curHz = GetCurrentRefreshRate();
+                if (curHz > 0 && curHz != _snapshot.OrigRefreshRate)
+                {
+                    TrySetRefreshRate(_snapshot.OrigRefreshRate);
+                }
+            }
+            _lastAppliedRefresh = -1;
+
+            if (_snapshot.OrigTransparency >= 0)
+            {
+                SetTransparency(_snapshot.OrigTransparency);
+            }
+
+            if (_snapshot.OrigBrightness >= 0)
+            {
+                int curB = GetBrightness();
+                if (curB >= 0 && curB < _snapshot.OrigBrightness)
+                {
+                    SetBrightness(_snapshot.OrigBrightness);
+                }
+            }
+
+            _snapshot = new OriginalState();
+            SettingsStore.ClearSnapshot();
+            _currentProfile = PowerProfile.Normal;
+            _focusPaused = false;
+            _focusReason = "";
+            SettingsStore.Log("Restored original Windows settings.");
+        }
+
+        public bool IsUserInFocusActivity(out string reasonCode, out string displayReason)
+        {
+            reasonCode = "";
+            displayReason = "";
+            try
+            {
+                NativeMethods.QUERY_USER_NOTIFICATION_STATE state;
+                if (NativeMethods.SHQueryUserNotificationState(out state) == 0)
+                {
+                    if (state == NativeMethods.QUERY_USER_NOTIFICATION_STATE.QUNS_PRESENTATION_MODE)
+                    {
+                        reasonCode = "presentation";
+                        displayReason = "Presentation Mode";
+                        return true;
+                    }
+                    if (state == NativeMethods.QUERY_USER_NOTIFICATION_STATE.QUNS_RUNNING_D3D_FULL_SCREEN)
+                    {
+                        reasonCode = "fullscreen";
+                        displayReason = "Fullscreen Game/App";
+                        return true;
+                    }
+                    if (state == NativeMethods.QUERY_USER_NOTIFICATION_STATE.QUNS_BUSY)
+                    {
+                        reasonCode = "busy";
+                        displayReason = "Fullscreen Video/App";
+                        return true;
+                    }
+                }
+
+                float peak = NativeMethods.GetSystemAudioPeak();
+                if (peak > 0.008f)
+                {
+                    reasonCode = "audio";
+                    displayReason = "Active Audio/Media";
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        // ----- Refresh Rate Helpers -----
+        public int GetCurrentRefreshRate()
+        {
+            int w, h, hz;
+            if (GetCurrentDisplayMode(out w, out h, out hz)) return hz;
+            return -1;
+        }
+
+        public bool GetCurrentDisplayMode(out int width, out int height, out int hz)
+        {
+            width = -1;
+            height = -1;
+            hz = -1;
+            try
+            {
+                NativeMethods.DEVMODE dm = new NativeMethods.DEVMODE();
+                dm.dmSize = (short)System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.DEVMODE));
+                if (NativeMethods.EnumDisplaySettings(null, NativeMethods.ENUM_CURRENT_SETTINGS, ref dm))
+                {
+                    width = dm.dmPelsWidth;
+                    height = dm.dmPelsHeight;
+                    hz = dm.dmDisplayFrequency;
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        public int GetMaxSupportedRefreshRate()
+        {
+            int curW, curH, curHz;
+            if (!GetCurrentDisplayMode(out curW, out curH, out curHz)) return -1;
+            int maxHz = curHz;
+            try
+            {
+                NativeMethods.DEVMODE dm = new NativeMethods.DEVMODE();
+                dm.dmSize = (short)System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.DEVMODE));
+                int idx = 0;
+                while (NativeMethods.EnumDisplaySettings(null, idx, ref dm))
+                {
+                    if (dm.dmPelsWidth == curW && dm.dmPelsHeight == curH && dm.dmDisplayFrequency > maxHz)
+                    {
+                        maxHz = dm.dmDisplayFrequency;
+                    }
+                    idx++;
+                }
+            }
+            catch
+            {
+            }
+            return maxHz;
+        }
+
+        public bool TrySetRefreshRate(int targetHz)
+        {
+            try
+            {
+                NativeMethods.DEVMODE cur = new NativeMethods.DEVMODE();
+                cur.dmSize = (short)System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.DEVMODE));
+                if (!NativeMethods.EnumDisplaySettings(null, NativeMethods.ENUM_CURRENT_SETTINGS, ref cur))
+                {
+                    return false;
+                }
+
+                // Only switch if an exact matching resolution + targetHz mode exists
+                bool supported = false;
+                NativeMethods.DEVMODE mode = new NativeMethods.DEVMODE();
+                mode.dmSize = (short)System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.DEVMODE));
+                int idx = 0;
+                while (NativeMethods.EnumDisplaySettings(null, idx, ref mode))
+                {
+                    if (mode.dmPelsWidth == cur.dmPelsWidth &&
+                        mode.dmPelsHeight == cur.dmPelsHeight &&
+                        mode.dmBitsPerPel == cur.dmBitsPerPel &&
+                        mode.dmDisplayFrequency == targetHz)
+                    {
+                        supported = true;
+                        break;
+                    }
+                    idx++;
+                }
+
+                if (!supported) return false;
+
+                cur.dmDisplayFrequency = targetHz;
+                cur.dmFields = NativeMethods.DM_DISPLAYFREQUENCY | NativeMethods.DM_PELSWIDTH |
+                               NativeMethods.DM_PELSHEIGHT | NativeMethods.DM_BITSPERPEL;
+
+                // Test first
+                int testRes = NativeMethods.ChangeDisplaySettingsEx(null, ref cur, IntPtr.Zero, NativeMethods.CDS_TEST, IntPtr.Zero);
+                if (testRes != NativeMethods.DISP_CHANGE_SUCCESSFUL) return false;
+
+                // Apply for current session (flags=0 is crash-safe: reboot always restores native!)
+                int applyRes = NativeMethods.ChangeDisplaySettingsEx(null, ref cur, IntPtr.Zero, 0, IntPtr.Zero);
+                return applyRes == NativeMethods.DISP_CHANGE_SUCCESSFUL;
+            }
+            catch (Exception ex)
+            {
+                SettingsStore.Log("TrySetRefreshRate error: " + ex.Message);
+                return false;
+            }
+        }
+
+        // ----- Brightness via WMI (Works on Built-in Laptop Panels Without Admin) -----
+        public int GetBrightness()
+        {
+            try
+            {
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher(@"root\WMI", "SELECT CurrentBrightness FROM WmiMonitorBrightness"))
+                {
+                    foreach (ManagementObject obj in s.Get())
+                    {
+                        return Convert.ToInt32(obj["CurrentBrightness"]);
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return -1;
+        }
+
+        public bool SetBrightness(int level)
+        {
+            if (level < 5) level = 5;
+            if (level > 100) level = 100;
+            try
+            {
+                using (ManagementObjectSearcher s = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM WmiMonitorBrightnessMethods"))
+                {
+                    foreach (ManagementObject obj in s.Get())
+                    {
+                        obj.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)level });
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        // ----- Visual Effects (Transparency) -----
+        public int GetTransparency()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(PersonalizeKey, false))
+                {
+                    if (key == null) return -1;
+                    object val = key.GetValue("EnableTransparency");
+                    if (val != null) return Convert.ToInt32(val);
+                }
+            }
+            catch
+            {
+            }
+            return -1;
+        }
+
+        public bool SetTransparency(int enabled)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(PersonalizeKey, true))
+                {
+                    if (key == null) return false;
+                    key.SetValue("EnableTransparency", enabled == 0 ? 0 : 1, RegistryValueKind.DWord);
+                    NativeMethods.SendMessage(new IntPtr(NativeMethods.HWND_BROADCAST), NativeMethods.WM_SETTINGCHANGE, IntPtr.Zero, "ImmersiveColorSet");
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // ----- PowerCfg Helpers -----
+        private bool SetPowerSettingDc(string subGroupGuid, string settingGuid, int value)
+        {
+            string args = string.Format("/setdcvalueindex SCHEME_CURRENT {0} {1} {2}", subGroupGuid, settingGuid, value);
+            string output;
+            int code = RunPowerCfg(args, out output);
+            return code == 0;
+        }
+
+        private int QueryPowerSettingDc(string subGroupGuid, string settingGuid)
+        {
+            string args = string.Format("/query SCHEME_CURRENT {0} {1}", subGroupGuid, settingGuid);
+            string output;
+            int code = RunPowerCfg(args, out output);
+            if (code != 0 || string.IsNullOrEmpty(output)) return -1;
+
+            MatchCollection matches = Regex.Matches(output, @"0x([0-9a-fA-F]+)");
+            // In powercfg /query output, AC index is typically the second-to-last hex, DC index is the last hex
+            string[] lines = output.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].IndexOf("DC Power Setting Index", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    Match m = Regex.Match(lines[i], @"0x([0-9a-fA-F]+)");
+                    if (m.Success)
+                    {
+                        return Convert.ToInt32(m.Groups[1].Value, 16);
+                    }
+                }
+            }
+            if (matches.Count >= 1)
+            {
+                return Convert.ToInt32(matches[matches.Count - 1].Groups[1].Value, 16);
+            }
+            return -1;
+        }
+
+        private string GetActiveSchemeGuid()
+        {
+            string output;
+            if (RunPowerCfg("/getactivescheme", out output) == 0 && !string.IsNullOrEmpty(output))
+            {
+                Match m = Regex.Match(output, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+                if (m.Success) return m.Value;
+            }
+            return "";
+        }
+
+        private int RunPowerCfg(string args)
+        {
+            string unused;
+            return RunPowerCfg(args, out unused);
+        }
+
+        private int RunPowerCfg(string args, out string stdout)
+        {
+            stdout = "";
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("powercfg.exe", args);
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
+
+                using (Process p = Process.Start(psi))
+                {
+                    if (p == null) return -1;
+                    stdout = p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit(3000))
+                    {
+                        return -1;
+                    }
+                    return p.ExitCode;
+                }
+            }
+            catch (Exception ex)
+            {
+                SettingsStore.Log("powercfg error (" + args + "): " + ex.Message);
+                return -1;
+            }
+        }
+
+        public string GenerateWindowsBatteryReport()
+        {
+            try
+            {
+                string reportPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "VoltGuard_BatteryReport.html");
+                string output;
+                int code = RunPowerCfg("/batteryreport /output \"" + reportPath + "\"", out output);
+                if (code == 0 && File.Exists(reportPath))
+                {
+                    return reportPath;
+                }
+            }
+            catch (Exception ex)
+            {
+                SettingsStore.Log("Battery report error: " + ex.Message);
+            }
+            return null;
+        }
+    }
+}
