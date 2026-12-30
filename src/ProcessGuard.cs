@@ -168,7 +168,7 @@ namespace VoltGuard
                     else
                     {
                         // Only apply EcoQoS to background apps that actually use CPU or have windows/work
-                        bool candidate = (!string.IsNullOrEmpty(title)) || (cpuPct >= 0.4) || (memMb >= 90.0);
+                        bool candidate = (!string.IsNullOrEmpty(title)) || (cpuPct >= 0.3) || (memMb >= 60.0);
                         if (profile == PowerProfile.Ultra)
                         {
                             candidate = true;

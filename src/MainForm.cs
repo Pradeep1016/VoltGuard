@@ -29,6 +29,9 @@ namespace VoltGuard
         private List<AppGuardItem> _lastApps = new List<AppGuardItem>();
         private IntPtr _currentTrayHIcon = IntPtr.Zero;
         private Icon _currentTrayIcon = null;
+        private int _lastTrayPct = -999;
+        private PowerProfile _lastTrayProfile = (PowerProfile)(-1);
+        private bool _lastTrayAc = false;
 
         private Timer _pollTimer;
         private NotifyIcon _trayIcon;
@@ -115,9 +118,9 @@ namespace VoltGuard
             ApplyInitialProfile();
             RefreshAllUi();
 
-            // Start adaptive timer (2.5s when visible, 10s when minimized)
+            // Start adaptive timer (5s when visible, 15s when minimized — near-zero CPU overhead)
             _pollTimer = new Timer();
-            _pollTimer.Interval = _startMinimized ? 10000 : 2500;
+            _pollTimer.Interval = _startMinimized ? 15000 : 5000;
             _pollTimer.Tick += OnPollTick;
             _pollTimer.Start();
 
@@ -203,7 +206,7 @@ namespace VoltGuard
         {
             Hide();
             ShowInTaskbar = false;
-            if (_pollTimer != null) _pollTimer.Interval = 10000;
+            if (_pollTimer != null) _pollTimer.Interval = 15000;
             if (!_hasShownTrayHint && _trayIcon != null)
             {
                 _hasShownTrayHint = true;
@@ -220,7 +223,7 @@ namespace VoltGuard
             Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
-            if (_pollTimer != null) _pollTimer.Interval = 2500;
+            if (_pollTimer != null) _pollTimer.Interval = 5000;
             RefreshTick(true);
         }
 
@@ -1147,6 +1150,15 @@ namespace VoltGuard
             if (_trayIcon == null) return;
             try
             {
+                int pctKey = _lastReading.HasBattery ? _lastReading.Percent : -1;
+                if (pctKey == _lastTrayPct && _activeProfile == _lastTrayProfile && _lastReading.OnAcPower == _lastTrayAc)
+                {
+                    return;
+                }
+                _lastTrayPct = pctKey;
+                _lastTrayProfile = _activeProfile;
+                _lastTrayAc = _lastReading.OnAcPower;
+
                 using (Bitmap bmp = new Bitmap(32, 32))
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
@@ -1253,7 +1265,7 @@ namespace VoltGuard
         private void OnPollTick(object sender, EventArgs e)
         {
             _tickCount++;
-            bool runProcessScan = Visible || (_tickCount % 2 == 0);
+            bool runProcessScan = (_tickCount % 2 == 0);
             RefreshTick(runProcessScan);
         }
 
@@ -1358,7 +1370,7 @@ namespace VoltGuard
             // Sidebar chip
             _lblSideMode.Text = ProfileHelper.ToDisplayName(_activeProfile);
             _lblSideMode.ForeColor = pColor;
-            int hz = _powerEngine.GetCurrentRefreshRate();
+            int hz = _powerEngine.CachedRefreshRate;
             _lblSideMeta.Text = string.Format("{0}  •  {1}",
                 _lastReading.OnAcPower ? "AC Power" : "Battery",
                 hz > 0 ? (hz + "Hz") : "--");
