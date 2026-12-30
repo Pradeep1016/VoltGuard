@@ -389,5 +389,43 @@ namespace VoltGuard
 
         [DllImport("user32.dll")]
         public static extern bool DestroyIcon(IntPtr hIcon);
+
+        // ----- Windows 10/11 Power Mode Overlay (Best Power Efficiency / Balanced / Best Performance) -----
+        public static readonly Guid OVERLAY_POWER_EFFICIENCY = new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a");
+        public static readonly Guid OVERLAY_BALANCED = new Guid("00000000-0000-0000-0000-000000000000");
+
+        [DllImport("powrprof.dll")]
+        public static extern uint PowerGetActualOverlayScheme(out Guid actualOverlayGuid);
+
+        [DllImport("powrprof.dll")]
+        public static extern uint PowerSetActiveOverlayScheme(Guid overlaySchemeGuid);
+
+        public static string GetActiveOverlayGuidString()
+        {
+            try
+            {
+                Guid g;
+                if (PowerGetActualOverlayScheme(out g) == 0)
+                {
+                    return g.ToString();
+                }
+            }
+            catch
+            {
+            }
+            return "";
+        }
+
+        public static bool SetActiveOverlayGuid(Guid overlay)
+        {
+            try
+            {
+                return PowerSetActiveOverlayScheme(overlay) == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
 }

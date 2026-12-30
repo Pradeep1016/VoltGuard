@@ -28,12 +28,16 @@ namespace VoltGuard
         private const string SUB_VIDEO = "7516b95f-f776-4464-8c53-06167f40cc99";
         private const string SETTING_VIDEO_IDLE = "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"; // seconds
 
+        private const string SUB_ENERGYSAVER = "de830923-a562-41af-a086-e3a2c6bad2da";
+        private const string SETTING_ES_THRESHOLD = "e69653ca-cf7f-4f05-aa73-cb833fa90ad4"; // 0..100 % battery
+
         private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
         private OriginalState _snapshot;
         private bool _isDimmed = false;
         private int _preDimBrightness = -1;
         private int _lastAppliedRefresh = -1;
+        private int _cachedRefreshRate = -1;
         private bool _focusPaused = false;
         private string _focusReason = "";
         private PowerProfile _currentProfile = PowerProfile.Normal;
@@ -68,6 +72,8 @@ namespace VoltGuard
             s.OrigWifiPowerDc = QueryPowerSettingDc(SUB_WIRELESS, SETTING_WIFI_PWR);
             s.OrigUsbSuspendDc = QueryPowerSettingDc(SUB_USB, SETTING_USB_SUSPEND);
             s.OrigScreenOffTimeoutDc = QueryPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE);
+            s.OrigEnergySaverThresholdDc = QueryPowerSettingDc(SUB_ENERGYSAVER, SETTING_ES_THRESHOLD);
+            s.OrigOverlayGuid = NativeMethods.GetActiveOverlayGuidString();
 
             int w, h, hz;
             if (GetCurrentDisplayMode(out w, out h, out hz))
@@ -75,6 +81,7 @@ namespace VoltGuard
                 s.OrigDisplayWidth = w;
                 s.OrigDisplayHeight = h;
                 s.OrigRefreshRate = hz;
+                _cachedRefreshRate = hz;
             }
 
             s.OrigBrightness = GetBrightness();
@@ -83,8 +90,8 @@ namespace VoltGuard
 
             _snapshot = s;
             SettingsStore.SaveSnapshot(_snapshot);
-            SettingsStore.Log(string.Format("Snapshot saved: boost={0}, maxCpu={1}, epp={2}, hz={3}, bright={4}, trans={5}",
-                s.OrigBoostModeDc, s.OrigMaxCpuDc, s.OrigEppDc, s.OrigRefreshRate, s.OrigBrightness, s.OrigTransparency));
+            SettingsStore.Log(string.Format("Snapshot saved: boost={0}, maxCpu={1}, epp={2}, esThr={3}, overlay={4}, hz={5}, bright={6}, trans={7}",
+                s.OrigBoostModeDc, s.OrigMaxCpuDc, s.OrigEppDc, s.OrigEnergySaverThresholdDc, s.OrigOverlayGuid, s.OrigRefreshRate, s.OrigBrightness, s.OrigTransparency));
         }
 
         public PowerActionResult ApplyProfile(PowerProfile profile, AppSettings settings, bool onAcPower)
@@ -154,7 +161,24 @@ namespace VoltGuard
             SetPowerSettingDc(SUB_WIRELESS, SETTING_WIFI_PWR, 3);
             SetPowerSettingDc(SUB_USB, SETTING_USB_SUSPEND, 1);
             SetPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE, screenTimeoutSec);
+
+            // Engage Windows 11 native Energy Saver immediately in Deep/Ultra
+            if (!onAcPower && (profile == PowerProfile.Deep || profile == PowerProfile.Ultra))
+            {
+                SetPowerSettingDc(SUB_ENERGYSAVER, SETTING_ES_THRESHOLD, 100);
+            }
+            else if (_snapshot.OrigEnergySaverThresholdDc >= 0)
+            {
+                SetPowerSettingDc(SUB_ENERGYSAVER, SETTING_ES_THRESHOLD, _snapshot.OrigEnergySaverThresholdDc);
+            }
+
             RunPowerCfg("/setactive SCHEME_CURRENT");
+
+            // Also engage Windows 10/11 "Best Power Efficiency" overlay
+            if (!onAcPower)
+            {
+                NativeMethods.SetActiveOverlayGuid(NativeMethods.OVERLAY_POWER_EFFICIENCY);
+            }
 
             // Check fullscreen / presentation / active media before altering display or visuals
             string focusReasonCode = "";
@@ -212,7 +236,8 @@ namespace VoltGuard
                 res.FocusReason = _focusReason;
             }
 
-            res.ActiveRefreshRate = GetCurrentRefreshRate();
+            _cachedRefreshRate = GetCurrentRefreshRate();
+            res.ActiveRefreshRate = _cachedRefreshRate;
             res.Summary = string.Format("{0} active (Max CPU {1}%, Boost Off)",
                 ProfileHelper.ToDisplayName(profile), maxCpu);
             return res;
@@ -323,8 +348,24 @@ namespace VoltGuard
             if (_snapshot.OrigWifiPowerDc >= 0) SetPowerSettingDc(SUB_WIRELESS, SETTING_WIFI_PWR, _snapshot.OrigWifiPowerDc);
             if (_snapshot.OrigUsbSuspendDc >= 0) SetPowerSettingDc(SUB_USB, SETTING_USB_SUSPEND, _snapshot.OrigUsbSuspendDc);
             if (_snapshot.OrigScreenOffTimeoutDc >= 0) SetPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE, _snapshot.OrigScreenOffTimeoutDc);
+            if (_snapshot.OrigEnergySaverThresholdDc >= 0) SetPowerSettingDc(SUB_ENERGYSAVER, SETTING_ES_THRESHOLD, _snapshot.OrigEnergySaverThresholdDc);
 
             RunPowerCfg("/setactive SCHEME_CURRENT");
+
+            if (!string.IsNullOrEmpty(_snapshot.OrigOverlayGuid))
+            {
+                try
+                {
+                    NativeMethods.SetActiveOverlayGuid(new Guid(_snapshot.OrigOverlayGuid));
+                }
+                catch
+                {
+                }
+            }
+            else
+            {
+                NativeMethods.SetActiveOverlayGuid(NativeMethods.OVERLAY_BALANCED);
+            }
 
             if (_snapshot.OrigRefreshRate > 0)
             {
@@ -402,10 +443,23 @@ namespace VoltGuard
         }
 
         // ----- Refresh Rate Helpers -----
+        public int CachedRefreshRate
+        {
+            get
+            {
+                if (_cachedRefreshRate <= 0) _cachedRefreshRate = GetCurrentRefreshRate();
+                return _cachedRefreshRate;
+            }
+        }
+
         public int GetCurrentRefreshRate()
         {
             int w, h, hz;
-            if (GetCurrentDisplayMode(out w, out h, out hz)) return hz;
+            if (GetCurrentDisplayMode(out w, out h, out hz))
+            {
+                _cachedRefreshRate = hz;
+                return hz;
+            }
             return -1;
         }
 
@@ -594,7 +648,8 @@ namespace VoltGuard
 
         private int QueryPowerSettingDc(string subGroupGuid, string settingGuid)
         {
-            string args = string.Format("/query SCHEME_CURRENT {0} {1}", subGroupGuid, settingGuid);
+            // Use /qh to also read hidden Windows 11 settings like PERFBOOSTMODE, PERFEPP, and ESBATTTHRESHOLD
+            string args = string.Format("/qh SCHEME_CURRENT {0} {1}", subGroupGuid, settingGuid);
             string output;
             int code = RunPowerCfg(args, out output);
             if (code != 0 || string.IsNullOrEmpty(output)) return -1;

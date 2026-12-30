@@ -127,6 +127,8 @@ namespace VoltGuard
         [DataMember] public int OrigBrightness;
         [DataMember] public int OrigTransparency;
         [DataMember] public int OrigScreenOffTimeoutDc;
+        [DataMember] public int OrigEnergySaverThresholdDc;
+        [DataMember] public string OrigOverlayGuid;
 
         public OriginalState()
         {
@@ -145,6 +147,8 @@ namespace VoltGuard
             OrigBrightness = -1;
             OrigTransparency = -1;
             OrigScreenOffTimeoutDc = -1;
+            OrigEnergySaverThresholdDc = -1;
+            OrigOverlayGuid = "";
         }
     }
 
