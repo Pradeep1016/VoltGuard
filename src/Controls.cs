@@ -308,31 +308,33 @@ namespace VoltGuard
             // Status dot + ACTIVE badge
             using (SolidBrush dot = new SolidBrush(_selected ? AccentColor : Color.FromArgb(80, AccentColor)))
             {
-                g.FillEllipse(dot, 16, 18, 10, 10);
+                g.FillEllipse(dot, 15, 19, 9, 9);
             }
 
+            int titleRightPad = 14;
             if (_selected)
             {
-                RectangleF badge = new RectangleF(Width - 70, 14, 54, 19);
+                RectangleF badge = new RectangleF(Width - 62, 13, 49, 19);
                 using (GraphicsPath bp = Theme.RoundedRect(badge, 9f))
-                using (SolidBrush bb = new SolidBrush(Color.FromArgb(40, AccentColor)))
+                using (SolidBrush bb = new SolidBrush(Color.FromArgb(44, AccentColor)))
                 {
                     g.FillPath(bb, bp);
                 }
-                TextRenderer.DrawText(g, "ACTIVE", Theme.FontBold(7f), Rectangle.Round(badge),
+                TextRenderer.DrawText(g, "ACTIVE", Theme.FontBold(6.8f), Rectangle.Round(badge),
                     AccentColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                titleRightPad = 68;
             }
 
-            TextRenderer.DrawText(g, Title, Theme.FontBold(11f),
-                new Rectangle(32, 11, Width - 102, 24), Theme.TextPrimary,
+            TextRenderer.DrawText(g, Title, Theme.FontBold(10.6f),
+                new Rectangle(30, 11, Width - 30 - titleRightPad, 24), Theme.TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-            TextRenderer.DrawText(g, Subtitle, Theme.FontRegular(8.6f),
-                new Rectangle(16, 40, Width - 30, 34), Theme.TextSecondary,
+            TextRenderer.DrawText(g, Subtitle, Theme.FontRegular(8.4f),
+                new Rectangle(15, 40, Width - 28, 46), Theme.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak);
 
-            TextRenderer.DrawText(g, Specs, Theme.FontSemiBold(7.8f),
-                new Rectangle(16, Height - 32, Width - 30, 20),
+            TextRenderer.DrawText(g, Specs, Theme.FontSemiBold(7.7f),
+                new Rectangle(15, Height - 28, Width - 28, 20),
                 _selected ? AccentColor : Theme.TextMuted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
@@ -397,12 +399,12 @@ namespace VoltGuard
             }
 
             string mainTxt = HasBattery ? (Percent + "%") : "AC";
-            TextRenderer.DrawText(g, mainTxt, Theme.FontBold(26f),
-                new Rectangle(0, Height / 2 - 34, Width, 44),
+            TextRenderer.DrawText(g, mainTxt, Theme.FontBold(25f),
+                new Rectangle(0, Height / 2 - 36, Width, 42),
                 Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-            TextRenderer.DrawText(g, CenterSubtext, Theme.FontSemiBold(8.5f),
-                new Rectangle(12, Height / 2 + 12, Width - 24, 24),
+            TextRenderer.DrawText(g, CenterSubtext, Theme.FontSemiBold(8.2f),
+                new Rectangle(24, Height / 2 + 8, Width - 48, 22),
                 IsCharging ? Theme.AccentEmeraldSoft : Theme.TextSecondary,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 

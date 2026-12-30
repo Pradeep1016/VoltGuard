@@ -449,16 +449,16 @@ namespace VoltGuard
 
             // 2x2 Profile Cards
             _cardNormal = MakeProfileCard(PowerProfile.Normal, "Normal",
-                "Full native performance. Restores your original Windows settings.",
+                "Full performance. Restores your original Windows settings.",
                 "Stock CPU  •  Native Hz", Theme.AccentCyan, 290, 74);
             _cardEco = MakeProfileCard(PowerProfile.Eco, "Balanced Eco",
-                "Great everyday runtime with near-zero lag on web, docs & code.",
-                "Boost Off  •  78% CPU  •  60Hz", Theme.AccentEmerald, 515, 74);
+                "Best daily battery life with zero noticeable lag.",
+                "Boost Off  •  78%  •  60Hz", Theme.AccentEmerald, 515, 74);
             _cardDeep = MakeProfileCard(PowerProfile.Deep, "Deep Saver",
-                "Strong extra hours for long reading, travel & remote sessions.",
-                "58% CPU  •  Dim  •  Visuals Off", Theme.AccentAmber, 290, 209);
-            _cardUltra = MakeProfileCard(PowerProfile.Ultra, "Ultra Emergency",
-                "Maximum survival mode when low on battery until you find power.",
+                "Extra hours for reading, coding & travel.",
+                "58% CPU  •  Dim  •  Clean UI", Theme.AccentAmber, 290, 209);
+            _cardUltra = MakeProfileCard(PowerProfile.Ultra, "Ultra Saver",
+                "Maximum runtime when battery runs low.",
                 "40% CPU  •  Min Dim  •  Strict", Theme.AccentRed, 515, 209);
 
             // Live Power Draw Sparkline Card
@@ -474,9 +474,9 @@ namespace VoltGuard
             sparkCard.Controls.Add(_dashSpark);
 
             // 3 Mini Live Stat Boxes
-            _lblStatHz = CreateMiniStatCard(_pageDash, 22, 512, 121, 94, "DISPLAY REFRESH");
-            _lblStatEcoApps = CreateMiniStatCard(_pageDash, 154, 512, 121, 94, "ECOQOS GUARDED");
-            _lblStatProtApps = CreateMiniStatCard(_pageDash, 287, 512, 121, 94, "PROTECTED APPS");
+            _lblStatHz = CreateMiniStatCard(_pageDash, 22, 512, 121, 94, "REFRESH RATE");
+            _lblStatEcoApps = CreateMiniStatCard(_pageDash, 154, 512, 121, 94, "ECOQOS APPS");
+            _lblStatProtApps = CreateMiniStatCard(_pageDash, 287, 512, 121, 94, "PROTECTED");
 
             // Quick Guards Card
             RoundedCard guardCard = new RoundedCard();

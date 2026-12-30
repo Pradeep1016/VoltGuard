@@ -40,23 +40,23 @@ namespace VoltGuard
 
         public static Font FontRegular(float size)
         {
-            return new Font("Segoe UI", size, FontStyle.Regular, GraphicsUnit.Point);
+            return new Font("Segoe UI", size * 1.33f, FontStyle.Regular, GraphicsUnit.Pixel);
         }
 
         public static Font FontBold(float size)
         {
-            return new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Point);
+            return new Font("Segoe UI", size * 1.33f, FontStyle.Bold, GraphicsUnit.Pixel);
         }
 
         public static Font FontSemiBold(float size)
         {
             try
             {
-                return new Font("Segoe UI Semibold", size, FontStyle.Regular, GraphicsUnit.Point);
+                return new Font("Segoe UI Semibold", size * 1.33f, FontStyle.Regular, GraphicsUnit.Pixel);
             }
             catch
             {
-                return new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Point);
+                return new Font("Segoe UI", size * 1.33f, FontStyle.Bold, GraphicsUnit.Pixel);
             }
         }
 

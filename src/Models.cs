@@ -20,7 +20,7 @@ namespace VoltGuard
             {
                 case PowerProfile.Eco: return "Balanced Eco";
                 case PowerProfile.Deep: return "Deep Saver";
-                case PowerProfile.Ultra: return "Ultra Emergency";
+                case PowerProfile.Ultra: return "Ultra Saver";
                 default: return "Normal";
             }
         }
