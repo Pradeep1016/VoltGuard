@@ -14,12 +14,12 @@
 
 You only need **one file**:
 
-**[Download VoltGuard.exe (Windows 10 / 11)](VoltGuard.exe)**
+**[Download VoltGuard.exe (Windows 10 / 11)](https://github.com/Pradeep1016/VoltGuard/raw/main/VoltGuard.exe)**
 
-*(No installer, no Python, no extra downloads required. File size is ~120 KB.)*
+*(No installer, no Python, no extra downloads required. File size is ~210 KB.)*
 
 ### How to run
-1. Click the link above, then click the **Download** button on the right (the small download arrow icon).
+1. Click the link above to download **`VoltGuard.exe`**.
 2. Double-click **`VoltGuard.exe`** from your Downloads folder.
 3. Done — it runs right away and minimizes to the small shield icon near your clock when you close the window.
 
