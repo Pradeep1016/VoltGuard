@@ -456,10 +456,10 @@ namespace VoltGuard
                 "Boost Off  •  78%  •  60Hz", Theme.AccentEmerald, 515, 74);
             _cardDeep = MakeProfileCard(PowerProfile.Deep, "Deep Saver",
                 "Extra hours for reading, coding & travel.",
-                "58% CPU  •  Dim  •  Clean UI", Theme.AccentAmber, 290, 209);
+                "55% • 1.55GHz • 75% Cores", Theme.AccentAmber, 290, 209);
             _cardUltra = MakeProfileCard(PowerProfile.Ultra, "Ultra Saver",
-                "Maximum runtime when battery runs low.",
-                "40% CPU  •  Min Dim  •  Strict", Theme.AccentRed, 515, 209);
+                "Maximum runtime — parks cores & cuts animations.",
+                "35% • 1.15GHz • 50% Cores", Theme.AccentRed, 515, 209);
 
             // Live Power Draw Sparkline Card
             RoundedCard sparkCard = new RoundedCard();
@@ -1252,6 +1252,7 @@ namespace VoltGuard
         private void SwitchProfile(PowerProfile profile, bool saveChoice)
         {
             _activeProfile = profile;
+            _batteryMonitor.OnProfileChanged();
             if (saveChoice)
             {
                 _settings.ActiveProfile = ProfileHelper.ToKey(profile);
@@ -1475,7 +1476,12 @@ namespace VoltGuard
                 ? string.Format("vs {0:0.0}W baseline", _batteryMonitor.BaselineWatts)
                 : "Run Normal briefly";
 
-            if (_batteryMonitor.BaselineWatts > 0.5)
+            string modeCmp = _batteryMonitor.GetModeComparisonSummary();
+            if (!string.IsNullOrEmpty(modeCmp))
+            {
+                _lblBaselineNote.Text = modeCmp;
+            }
+            else if (_batteryMonitor.BaselineWatts > 0.5)
             {
                 _lblBaselineNote.Text = string.Format("Normal baseline measured at {0:0.0} W. Current reading: {1:0.0} W ({2}).",
                     _batteryMonitor.BaselineWatts, _lastReading.PowerWatts, _lastReading.Source);

@@ -31,6 +31,17 @@ namespace VoltGuard
         private const string SUB_ENERGYSAVER = "de830923-a562-41af-a086-e3a2c6bad2da";
         private const string SETTING_ES_THRESHOLD = "e69653ca-cf7f-4f05-aa73-cb833fa90ad4"; // 0..100 % battery
 
+        private const string SETTING_PROCFREQMAX = "75b0ae3f-bce0-45a7-8c89-c9611c25e100"; // MHz (0 = uncapped)
+        private const string SETTING_CPMINCORES = "0cc5b647-c1df-4637-891a-dec35c318583";  // % min unparked cores
+        private const string SETTING_CPMAXCORES = "ea062031-0e34-4ff1-9b6d-eb1059334028";  // % max unparked cores
+
+        private const string SUB_DISK = "0012ee47-9041-4b5d-9b77-535fba8b1442";
+        private const string SETTING_NVME_LPM = "0b2d69d7-a2a1-449c-9680-f91c70521c60";    // 2 = HIPM+DIPM
+        private const string SETTING_DISK_IDLE = "6738e2c4-e8a5-4a42-b16a-e040e769756e";   // seconds
+
+        private const string SUB_MULTIMEDIA = "9596fb26-9850-41fd-ac3e-f7c3c00afd4b";
+        private const string SETTING_VIDEO_QUAL = "34c7b99f-9a6d-4b3c-8dc7-b6693b78cef4";  // 0 = power saving
+
         private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
         private OriginalState _snapshot;
@@ -74,6 +85,13 @@ namespace VoltGuard
             s.OrigScreenOffTimeoutDc = QueryPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE);
             s.OrigEnergySaverThresholdDc = QueryPowerSettingDc(SUB_ENERGYSAVER, SETTING_ES_THRESHOLD);
             s.OrigOverlayGuid = NativeMethods.GetActiveOverlayGuidString();
+            s.OrigFreqMaxDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_PROCFREQMAX);
+            s.OrigCpMinCoresDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_CPMINCORES);
+            s.OrigCpMaxCoresDc = QueryPowerSettingDc(SUB_PROCESSOR, SETTING_CPMAXCORES);
+            s.OrigNvmeLpmDc = QueryPowerSettingDc(SUB_DISK, SETTING_NVME_LPM);
+            s.OrigVideoQualDc = QueryPowerSettingDc(SUB_MULTIMEDIA, SETTING_VIDEO_QUAL);
+            s.OrigDiskIdleDc = QueryPowerSettingDc(SUB_DISK, SETTING_DISK_IDLE);
+            s.OrigAnimations = NativeMethods.GetClientAreaAnimations();
 
             int w, h, hz;
             if (GetCurrentDisplayMode(out w, out h, out hz))
@@ -90,8 +108,8 @@ namespace VoltGuard
 
             _snapshot = s;
             SettingsStore.SaveSnapshot(_snapshot);
-            SettingsStore.Log(string.Format("Snapshot saved: boost={0}, maxCpu={1}, epp={2}, esThr={3}, overlay={4}, hz={5}, bright={6}, trans={7}",
-                s.OrigBoostModeDc, s.OrigMaxCpuDc, s.OrigEppDc, s.OrigEnergySaverThresholdDc, s.OrigOverlayGuid, s.OrigRefreshRate, s.OrigBrightness, s.OrigTransparency));
+            SettingsStore.Log(string.Format("Snapshot saved: boost={0}, maxCpu={1}, freqMax={2}, cpMax={3}, epp={4}, esThr={5}, anim={6}, hz={7}, bright={8}, trans={9}",
+                s.OrigBoostModeDc, s.OrigMaxCpuDc, s.OrigFreqMaxDc, s.OrigCpMaxCoresDc, s.OrigEppDc, s.OrigEnergySaverThresholdDc, s.OrigAnimations, s.OrigRefreshRate, s.OrigBrightness, s.OrigTransparency));
         }
 
         public PowerActionResult ApplyProfile(PowerProfile profile, AppSettings settings, bool onAcPower)
@@ -111,9 +129,14 @@ namespace VoltGuard
             RestoreDimIfNeeded();
 
             int boostMode = 0;       // 0=Disabled (stops voltage spikes)
-            int maxCpu = 75;
+            int maxCpu = 78;
             int minCpu = 5;
-            int epp = 80;
+            int epp = 75;
+            int freqMaxMhz = 0;      // 0=uncapped
+            int cpMinCores = 0;      // allow unused cores to park
+            int cpMaxCores = 100;
+            int diskIdleSec = 180;
+            int videoQual = 1;
             int targetBright = settings.BrightnessEco;
             int screenTimeoutSec = 180;
             bool dropRefresh = settings.EnableRefreshRateSwitch;
@@ -121,10 +144,15 @@ namespace VoltGuard
 
             if (profile == PowerProfile.Eco)
             {
-                boostMode = 0;       // Disabled for light efficiency (saves huge spikes!)
+                boostMode = 0;
                 maxCpu = 78;
                 minCpu = 5;
                 epp = 75;
+                freqMaxMhz = 0;
+                cpMinCores = 0;
+                cpMaxCores = 100;
+                diskIdleSec = 120;
+                videoQual = 0;
                 targetBright = settings.BrightnessEco;
                 screenTimeoutSec = 180;
                 cutVisuals = false;
@@ -132,9 +160,14 @@ namespace VoltGuard
             else if (profile == PowerProfile.Deep)
             {
                 boostMode = 0;
-                maxCpu = 58;
+                maxCpu = 55;
                 minCpu = 5;
                 epp = 95;
+                freqMaxMhz = 1550;   // Hard MHz ceiling (~25%+ under typical 2.1GHz+ base)
+                cpMinCores = 0;
+                cpMaxCores = 75;     // Park 25% of cores
+                diskIdleSec = 60;
+                videoQual = 0;
                 targetBright = settings.BrightnessDeep;
                 screenTimeoutSec = 120;
                 cutVisuals = settings.EnableVisualEffectsCut;
@@ -142,9 +175,14 @@ namespace VoltGuard
             else if (profile == PowerProfile.Ultra)
             {
                 boostMode = 0;
-                maxCpu = 40;
+                maxCpu = 35;
                 minCpu = 5;
                 epp = 100;
+                freqMaxMhz = 1150;   // Hard floor MHz ceiling for maximum battery survival
+                cpMinCores = 0;
+                cpMaxCores = 50;     // Park 50% of cores
+                diskIdleSec = 20;
+                videoQual = 0;
                 targetBright = settings.BrightnessUltra;
                 screenTimeoutSec = 60;
                 cutVisuals = settings.EnableVisualEffectsCut;
@@ -155,11 +193,17 @@ namespace VoltGuard
             res.MaxCpuControlled = SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCTHROTTLEMAX, maxCpu);
             SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCTHROTTLEMIN, minCpu);
             res.EppControlled = SetPowerSettingDc(SUB_PROCESSOR, SETTING_PERFEPP, epp);
+            SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCFREQMAX, freqMaxMhz);
+            SetPowerSettingDc(SUB_PROCESSOR, SETTING_CPMINCORES, cpMinCores);
+            SetPowerSettingDc(SUB_PROCESSOR, SETTING_CPMAXCORES, cpMaxCores);
 
-            // Peripheral power savings on battery
+            // Peripheral, NVMe & media power savings on battery
             SetPowerSettingDc(SUB_PCIEXPRESS, SETTING_PCIE_ASPM, 2);
             SetPowerSettingDc(SUB_WIRELESS, SETTING_WIFI_PWR, 3);
             SetPowerSettingDc(SUB_USB, SETTING_USB_SUSPEND, 1);
+            SetPowerSettingDc(SUB_DISK, SETTING_NVME_LPM, 2);
+            SetPowerSettingDc(SUB_DISK, SETTING_DISK_IDLE, diskIdleSec);
+            SetPowerSettingDc(SUB_MULTIMEDIA, SETTING_VIDEO_QUAL, videoQual);
             SetPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE, screenTimeoutSec);
 
             // Engage Windows 11 native Energy Saver immediately in Deep/Ultra
@@ -217,17 +261,28 @@ namespace VoltGuard
                     res.BrightnessChanged = SetBrightness(targetBright);
                 }
 
-                // Transparency toggle (avoid redundant WM_SETTINGCHANGE broadcasts)
+                // Transparency & Windows animations toggle (stops GPU wake-ups)
                 if (cutVisuals)
                 {
                     if (GetTransparency() != 0)
                     {
                         res.VisualEffectsChanged = SetTransparency(0);
                     }
+                    if (NativeMethods.GetClientAreaAnimations() != 0)
+                    {
+                        NativeMethods.SetClientAreaAnimations(false);
+                    }
                 }
-                else if (_snapshot.OrigTransparency >= 0 && GetTransparency() != _snapshot.OrigTransparency)
+                else
                 {
-                    SetTransparency(_snapshot.OrigTransparency);
+                    if (_snapshot.OrigTransparency >= 0 && GetTransparency() != _snapshot.OrigTransparency)
+                    {
+                        SetTransparency(_snapshot.OrigTransparency);
+                    }
+                    if (_snapshot.OrigAnimations >= 0 && NativeMethods.GetClientAreaAnimations() != _snapshot.OrigAnimations)
+                    {
+                        NativeMethods.SetClientAreaAnimations(_snapshot.OrigAnimations == 1);
+                    }
                 }
             }
             else if (pauseVisual)
@@ -349,6 +404,12 @@ namespace VoltGuard
             if (_snapshot.OrigUsbSuspendDc >= 0) SetPowerSettingDc(SUB_USB, SETTING_USB_SUSPEND, _snapshot.OrigUsbSuspendDc);
             if (_snapshot.OrigScreenOffTimeoutDc >= 0) SetPowerSettingDc(SUB_VIDEO, SETTING_VIDEO_IDLE, _snapshot.OrigScreenOffTimeoutDc);
             if (_snapshot.OrigEnergySaverThresholdDc >= 0) SetPowerSettingDc(SUB_ENERGYSAVER, SETTING_ES_THRESHOLD, _snapshot.OrigEnergySaverThresholdDc);
+            if (_snapshot.OrigFreqMaxDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_PROCFREQMAX, _snapshot.OrigFreqMaxDc);
+            if (_snapshot.OrigCpMinCoresDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_CPMINCORES, _snapshot.OrigCpMinCoresDc);
+            if (_snapshot.OrigCpMaxCoresDc >= 0) SetPowerSettingDc(SUB_PROCESSOR, SETTING_CPMAXCORES, _snapshot.OrigCpMaxCoresDc);
+            if (_snapshot.OrigNvmeLpmDc >= 0) SetPowerSettingDc(SUB_DISK, SETTING_NVME_LPM, _snapshot.OrigNvmeLpmDc);
+            if (_snapshot.OrigVideoQualDc >= 0) SetPowerSettingDc(SUB_MULTIMEDIA, SETTING_VIDEO_QUAL, _snapshot.OrigVideoQualDc);
+            if (_snapshot.OrigDiskIdleDc >= 0) SetPowerSettingDc(SUB_DISK, SETTING_DISK_IDLE, _snapshot.OrigDiskIdleDc);
 
             RunPowerCfg("/setactive SCHEME_CURRENT");
 
@@ -380,6 +441,10 @@ namespace VoltGuard
             if (_snapshot.OrigTransparency >= 0)
             {
                 SetTransparency(_snapshot.OrigTransparency);
+            }
+            if (_snapshot.OrigAnimations >= 0)
+            {
+                NativeMethods.SetClientAreaAnimations(_snapshot.OrigAnimations == 1);
             }
 
             if (_snapshot.OrigBrightness >= 0)

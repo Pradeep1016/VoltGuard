@@ -129,6 +129,13 @@ namespace VoltGuard
         [DataMember] public int OrigScreenOffTimeoutDc;
         [DataMember] public int OrigEnergySaverThresholdDc;
         [DataMember] public string OrigOverlayGuid;
+        [DataMember] public int OrigFreqMaxDc;
+        [DataMember] public int OrigCpMinCoresDc;
+        [DataMember] public int OrigCpMaxCoresDc;
+        [DataMember] public int OrigNvmeLpmDc;
+        [DataMember] public int OrigVideoQualDc;
+        [DataMember] public int OrigDiskIdleDc;
+        [DataMember] public int OrigAnimations;
 
         public OriginalState()
         {
@@ -149,6 +156,13 @@ namespace VoltGuard
             OrigScreenOffTimeoutDc = -1;
             OrigEnergySaverThresholdDc = -1;
             OrigOverlayGuid = "";
+            OrigFreqMaxDc = -1;
+            OrigCpMinCoresDc = -1;
+            OrigCpMaxCoresDc = -1;
+            OrigNvmeLpmDc = -1;
+            OrigVideoQualDc = -1;
+            OrigDiskIdleDc = -1;
+            OrigAnimations = -1;
         }
     }
 

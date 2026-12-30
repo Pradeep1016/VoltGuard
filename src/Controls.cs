@@ -331,12 +331,12 @@ namespace VoltGuard
 
             TextRenderer.DrawText(g, Subtitle, Theme.FontRegular(8.4f),
                 new Rectangle(15, 40, Width - 28, 46), Theme.TextSecondary,
-                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
 
             TextRenderer.DrawText(g, Specs, Theme.FontSemiBold(7.7f),
                 new Rectangle(15, Height - 28, Width - 28, 20),
                 _selected ? AccentColor : Theme.TextMuted,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
 

@@ -15,6 +15,29 @@ namespace VoltGuard
         private int _batterySavedMinutesToday = 0;
         private double _savedMwhAccumulator = 0.0;
         private DateTime _lastEnergySample = DateTime.MinValue;
+        private readonly Dictionary<PowerProfile, double> _modeAvgWatts = new Dictionary<PowerProfile, double>();
+        private readonly Dictionary<PowerProfile, int> _modeSampleCount = new Dictionary<PowerProfile, int>();
+
+        public void OnProfileChanged()
+        {
+            // Reset ETA smoothing so users immediately see the new mode's real draw instead of lagging 45s
+            _smoothedDischargeWatts = 0.0;
+        }
+
+        public string GetModeComparisonSummary()
+        {
+            List<string> parts = new List<string>();
+            PowerProfile[] order = new PowerProfile[] { PowerProfile.Normal, PowerProfile.Eco, PowerProfile.Deep, PowerProfile.Ultra };
+            for (int i = 0; i < order.Length; i++)
+            {
+                double avg;
+                if (_modeAvgWatts.TryGetValue(order[i], out avg) && avg > 0.2)
+                {
+                    parts.Add(string.Format("{0} {1:0.0}W", ProfileHelper.ToKey(order[i]), avg));
+                }
+            }
+            return parts.Count > 0 ? ("Measured avg: " + string.Join("  |  ", parts.ToArray())) : "";
+        }
 
         public IList<double> WattHistory
         {
@@ -158,7 +181,23 @@ namespace VoltGuard
                     _normalBaselineWatts = (_normalBaselineWatts * 0.88) + (r.PowerWatts * 0.12);
                 }
             }
-            else if (_normalBaselineWatts > 1.0 && r.PowerWatts < _normalBaselineWatts)
+
+            // Record per-mode real average wattage for honest side-by-side comparison
+            int cnt;
+            _modeSampleCount.TryGetValue(profile, out cnt);
+            cnt++;
+            _modeSampleCount[profile] = cnt;
+            double prevAvg;
+            if (!_modeAvgWatts.TryGetValue(profile, out prevAvg) || cnt == 1)
+            {
+                _modeAvgWatts[profile] = r.PowerWatts;
+            }
+            else
+            {
+                _modeAvgWatts[profile] = (prevAvg * 0.85) + (r.PowerWatts * 0.15);
+            }
+
+            if (profile != PowerProfile.Normal && _normalBaselineWatts > 1.0 && r.PowerWatts < _normalBaselineWatts)
             {
                 double savedWatts = _normalBaselineWatts - r.PowerWatts;
                 _savedMwhAccumulator += savedWatts * dtHours * 1000.0;

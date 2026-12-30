@@ -30,6 +30,7 @@ namespace VoltGuard
         };
 
         private readonly Dictionary<int, bool> _throttledPids = new Dictionary<int, bool>();
+        private readonly Dictionary<int, ProcessPriorityClass> _origPriorities = new Dictionary<int, ProcessPriorityClass>();
         private readonly Dictionary<int, TimeSpan> _prevCpuTime = new Dictionary<int, TimeSpan>();
         private DateTime _prevSampleTime = DateTime.UtcNow;
 
@@ -157,6 +158,7 @@ namespace VoltGuard
                         if (wasThrottled)
                         {
                             NativeMethods.SetProcessEcoQos(pid, false);
+                            RestorePriority(p, pid);
                             _throttledPids.Remove(pid);
                             nowThrottled = false;
                         }
@@ -173,12 +175,27 @@ namespace VoltGuard
                         {
                             candidate = true;
                         }
-                        if (candidate && !wasThrottled)
+                        if (candidate)
                         {
-                            if (NativeMethods.SetProcessEcoQos(pid, true))
+                            if (!wasThrottled)
                             {
-                                _throttledPids[pid] = true;
-                                nowThrottled = true;
+                                if (NativeMethods.SetProcessEcoQos(pid, true))
+                                {
+                                    _throttledPids[pid] = true;
+                                    nowThrottled = true;
+                                }
+                            }
+                            // In Deep/Ultra also lower scheduling priority (always restored on focus or exit!)
+                            if (nowThrottled && (profile == PowerProfile.Deep || profile == PowerProfile.Ultra))
+                            {
+                                ProcessPriorityClass targetPrio = profile == PowerProfile.Ultra
+                                    ? ProcessPriorityClass.Idle
+                                    : ProcessPriorityClass.BelowNormal;
+                                SetBackgroundPriority(p, pid, targetPrio);
+                            }
+                            else if (nowThrottled && profile == PowerProfile.Eco)
+                            {
+                                RestorePriority(p, pid);
                             }
                         }
                     }
@@ -225,6 +242,7 @@ namespace VoltGuard
             for (int i = 0; i < dead.Count; i++)
             {
                 _throttledPids.Remove(dead[i]);
+                _origPriorities.Remove(dead[i]);
             }
 
             _prevCpuTime.Clear();
@@ -253,8 +271,56 @@ namespace VoltGuard
             for (int i = 0; i < pids.Count; i++)
             {
                 NativeMethods.SetProcessEcoQos(pids[i], false);
+                try
+                {
+                    using (Process p = Process.GetProcessById(pids[i]))
+                    {
+                        RestorePriority(p, pids[i]);
+                    }
+                }
+                catch
+                {
+                }
             }
             _throttledPids.Clear();
+            _origPriorities.Clear();
+        }
+
+        private void SetBackgroundPriority(Process p, int pid, ProcessPriorityClass target)
+        {
+            try
+            {
+                if (!_origPriorities.ContainsKey(pid))
+                {
+                    _origPriorities[pid] = p.PriorityClass;
+                }
+                if (p.PriorityClass != target)
+                {
+                    p.PriorityClass = target;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void RestorePriority(Process p, int pid)
+        {
+            ProcessPriorityClass orig;
+            if (_origPriorities.TryGetValue(pid, out orig))
+            {
+                try
+                {
+                    if (p.PriorityClass != orig)
+                    {
+                        p.PriorityClass = orig;
+                    }
+                }
+                catch
+                {
+                }
+                _origPriorities.Remove(pid);
+            }
         }
 
         private bool IsBrowserOrMediaName(string name)

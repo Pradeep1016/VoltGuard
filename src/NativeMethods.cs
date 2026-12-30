@@ -427,5 +427,44 @@ namespace VoltGuard
                 return false;
             }
         }
+
+        // ----- Client Area Animations (Stops GPU fade/slide wake-ups in Deep/Ultra) -----
+        public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+        public const uint SPI_SETCLIENTAREAANIMATION = 0x1043;
+        public const uint SPIF_SENDCHANGE = 0x02;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, ref bool pvParam, uint fWinIni);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
+
+        public static int GetClientAreaAnimations()
+        {
+            try
+            {
+                bool enabled = true;
+                if (SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, ref enabled, 0))
+                {
+                    return enabled ? 1 : 0;
+                }
+            }
+            catch
+            {
+            }
+            return -1;
+        }
+
+        public static bool SetClientAreaAnimations(bool enabled)
+        {
+            try
+            {
+                return SystemParametersInfo(SPI_SETCLIENTAREAANIMATION, 0, enabled ? new IntPtr(1) : IntPtr.Zero, SPIF_SENDCHANGE);
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
 }
