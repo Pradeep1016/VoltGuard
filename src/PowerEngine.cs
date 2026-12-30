@@ -152,6 +152,11 @@ namespace VoltGuard
             bool dropRefresh = settings.EnableRefreshRateSwitch;
             bool cutVisuals = false;
 
+            // Scale MHz ceiling dynamically from this laptop's actual base clock (works universally on Intel/AMD/ARM)
+            int baseMhz = GetCpuBaseMhz();
+            int deepMhz = baseMhz > 0 ? Math.Max(1000, Math.Min(2200, (int)Math.Round(baseMhz * 0.74))) : 1550;
+            int ultraMhz = baseMhz > 0 ? Math.Max(800, Math.Min(1600, (int)Math.Round(baseMhz * 0.55))) : 1150;
+
             if (profile == PowerProfile.Eco)
             {
                 boostMode = 0;
@@ -173,7 +178,7 @@ namespace VoltGuard
                 maxCpu = 55;
                 minCpu = 5;
                 epp = 95;
-                freqMaxMhz = 1550;   // Hard MHz ceiling (~25%+ under typical 2.1GHz+ base)
+                freqMaxMhz = deepMhz;
                 cpMinCores = 0;
                 cpMaxCores = 75;     // Park 25% of cores
                 diskIdleSec = 60;
@@ -188,7 +193,7 @@ namespace VoltGuard
                 maxCpu = 35;
                 minCpu = 5;
                 epp = 100;
-                freqMaxMhz = 1150;   // Hard floor MHz ceiling for maximum battery survival
+                freqMaxMhz = ultraMhz;
                 cpMinCores = 0;
                 cpMaxCores = 50;     // Park 50% of cores
                 diskIdleSec = 20;
@@ -546,6 +551,29 @@ namespace VoltGuard
             {
             }
             return false;
+        }
+
+        private int GetCpuBaseMhz()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", false))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("~MHz");
+                        if (val != null)
+                        {
+                            int mhz = Convert.ToInt32(val);
+                            if (mhz >= 600 && mhz <= 7000) return mhz;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return 0;
         }
 
         // ----- Refresh Rate Helpers -----

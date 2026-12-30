@@ -456,10 +456,10 @@ namespace VoltGuard
                 "Boost Off  •  78%  •  60Hz", Theme.AccentEmerald, 515, 74);
             _cardDeep = MakeProfileCard(PowerProfile.Deep, "Deep Saver",
                 "Extra hours for reading, coding & travel.",
-                "55% • 1.55GHz • 75% Cores", Theme.AccentAmber, 290, 209);
+                "55% • Auto MHz • 75% Cores", Theme.AccentAmber, 290, 209);
             _cardUltra = MakeProfileCard(PowerProfile.Ultra, "Ultra Saver",
                 "Maximum runtime — parks cores & cuts animations.",
-                "35% • 1.15GHz • 50% Cores", Theme.AccentRed, 515, 209);
+                "35% • Floor MHz • 50% Cores", Theme.AccentRed, 515, 209);
 
             // Live Power Draw Sparkline Card
             RoundedCard sparkCard = new RoundedCard();
